@@ -234,9 +234,12 @@ def fig04_anomaly_landscape(res: pipeline.PipelineResult, out_dir: Path) -> Path
                  f"(diện tích điểm ∝ sĩ số lớp)")
     ax.legend(fontsize=7.5, loc="upper right")
 
-    sub = ["s_level", "s_dispersion", "s_a_rate", "s_decoupling", "s_shape"]
+    sub = ["s_level", "s_dispersion", "s_a_rate", "s_decoupling", "s_shape", "s_component"]
     names = ["Lệch mức\n(level)", "Độ phân tán\n(dispersion)", "Cơ cấu điểm\n(a_rate)",
-             "Bất tương quan\n(decoupling)", "Hình dạng\n(shape)"]
+             "Bất tương quan\n(decoupling)", "Hình dạng\n(shape)",
+             "Quá trình vs thi\n(component)"]
+    sub = [c for c in sub if c in a.columns]
+    names = names[:len(sub)]
     flag = a[a["anomaly_score"] >= cfg.DEFAULT_CONFIG.anomaly.score_flag]
     norm = a[a["anomaly_score"] < cfg.DEFAULT_CONFIG.anomaly.score_flag]
     y = np.arange(len(sub)); h = 0.38
@@ -370,11 +373,108 @@ def fig07_band_transition(res: pipeline.PipelineResult, out_dir: Path) -> Path:
     return _save(fig, "fig07_band_transition", out_dir)
 
 
+def fig08_funnel_plot(res: pipeline.PipelineResult, out_dir: Path) -> Path:
+    """HÌNH 8: funnel plot lệch mức theo cỡ lớp, giới hạn kiểm soát có hiệu chỉnh phân tán quá mức."""
+    a = res.anomalies
+    calib = res.calibration
+    tau = calib.tau_level if calib is not None else 0.0
+    fig, ax = plt.subplots(figsize=(8.6, 4.4))
+    n = a["n"].to_numpy(dtype="float64")
+    y = (a["level_dev"] if "level_dev" in a.columns else a["resid_leniency"]).to_numpy(
+        dtype="float64")
+    s_e = float(np.sqrt(res.fit.sigma2_e)) if np.isfinite(res.fit.sigma2_e) else res.fit.sigma_resid
+    s_unit = float(np.sqrt(s_e**2 + res.fit.sigma2_theta)) if np.isfinite(
+        res.fit.sigma2_theta) else s_e
+    ns = np.linspace(max(n.min(), 3), n.max() * 1.05, 200)
+    for k, ls, lab in ((2.0, "--", "giới hạn cảnh báo 95%"), (3.09, "-", "giới hạn kiểm soát 99,8%")):
+        adj = k * np.sqrt(s_unit**2 / ns + tau**2)
+        ax.plot(ns, adj, ls, color="#1f4e9c", lw=1.2, label=f"{lab} (có τ = {tau:.2f})")
+        ax.plot(ns, -adj, ls, color="#1f4e9c", lw=1.2)
+        if k > 3:
+            naive = k * s_unit / np.sqrt(ns)
+            ax.plot(ns, naive, ":", color="#c0392b", lw=1.0, label="giới hạn KHÔNG tính τ (bản cũ)")
+            ax.plot(ns, -naive, ":", color="#c0392b", lw=1.0)
+    for lab in ["NORMAL", "INSUFFICIENT_DATA", "SUSPICIOUS_DISTRIBUTION", "UNUSUALLY_STEEP",
+                "HIGH_INFLATION"]:
+        m = (a["anomaly_label"] == lab).to_numpy()
+        if not m.any():
+            continue
+        flagged = lab not in ("NORMAL", "INSUFFICIENT_DATA")
+        ax.scatter(n[m], y[m], s=18 if flagged else 9, c=C_LABELS[lab],
+                   alpha=0.9 if flagged else 0.35, edgecolors="#2b313a" if flagged else "none",
+                   linewidths=0.5, label=f"{lab} ({int(m.sum())})", zorder=3 if flagged else 1)
+    ax.axhline(0, color="#55596088", lw=0.8)
+    ax.set_xlabel("Số SV có điểm trong lớp")
+    ax.set_ylabel("Lệch mức so với kỳ vọng (điểm thang 10)")
+    ax.set_ylim(np.nanpercentile(y, 0.3) - 0.5, np.nanpercentile(y, 99.7) + 0.5)
+    ax.legend(fontsize=7.2, loc="upper right", ncol=2)
+    ax.set_title("Hình 8 — Funnel plot (Spiegelhalter 2005): bỏ qua biến thiên nguyên nhân chung τ\n"
+                 "thì rất nhiều lớp nằm ngoài giới hạn; có τ thì chỉ lớp thực sự khác thường")
+    return _save(fig, "fig08_funnel_plot", out_dir)
+
+
+def fig09_component_gap(res: pipeline.PipelineResult, out_dir: Path) -> Path:
+    """HÌNH 9: điểm quá trình (GV tự chấm) vs điểm thi (hai GV chấm) theo lớp."""
+    a = res.anomalies
+    d = a[a["n_components"].fillna(0) >= 8]
+    fig, ax = plt.subplots(figsize=(7.2, 5.0))
+    z = d["z_component"].clip(-5, 5)
+    sc = ax.scatter(d["exam_mean"], d["kttx_mean"], c=z, cmap="coolwarm", vmin=-5, vmax=5,
+                    s=np.clip(d["n"] * 1.2, 10, 90), edgecolors="#2b313a", linewidths=0.3)
+    lo = float(min(d["exam_mean"].min(), d["kttx_mean"].min())) - 0.3
+    ax.plot([lo, 10.2], [lo, 10.2], color="#555960", lw=0.8, ls="--")
+    ax.text(lo + 0.1, lo + 0.25, "quá trình = thi", fontsize=7.5, color="#555960")
+    for _, r in d.reindex(d["z_component"].abs().nlargest(4).index).iterrows():
+        ax.annotate(str(r[G.class_key]), (r["exam_mean"], r["kttx_mean"]), fontsize=7.5,
+                    xytext=(4, 4), textcoords="offset points")
+    fig.colorbar(sc, ax=ax, label="z lệch quá trình−thi so với chính môn đó")
+    ax.set_xlabel("Điểm thi TB của lớp (hai giảng viên chấm)")
+    ax.set_ylabel("Điểm quá trình TB của lớp (giảng viên tự chấm)")
+    ax.set_title("Hình 9 — Thành phần nào bị nâng? Điểm quá trình luôn cao hơn điểm thi,\n"
+                 "nhưng mức chênh vượt chuẩn của chính môn là dấu hiệu cần điều tiết")
+    return _save(fig, "fig09_component_gap", out_dir)
+
+
+def fig10_evaluation(res: pipeline.PipelineResult, out_dir: Path) -> Path | None:
+    """HÌNH 10: kết quả cấy bất thường bán tổng hợp (nếu đã chạy ``neu_aip.evaluation``)."""
+    p = cfg.TABLE_DIR / "evaluation_injection.csv"
+    if not p.exists():
+        log.info("  (bỏ qua hình 10 - chưa có %s)", p.name)
+        return None
+    ev = pd.read_csv(p)
+    kinds = list(dict.fromkeys(ev["kich_ban"]))
+    dets = list(dict.fromkeys(ev["bo_phat_hien"]))
+    metric = "recall_top" if "recall_top" in ev.columns else "recall"
+    fig, axes = plt.subplots(1, len(kinds), figsize=(2.6 * len(kinds), 3.2), sharey=True)
+    axes = np.atleast_1d(axes)
+    def color(name: str) -> str:
+        if name.startswith("v2"):
+            return C_AFTER          # hệ thống mới - màu chủ đạo
+        if name.startswith("v1"):
+            return C_BEFORE         # bản cũ - xám trung tính
+        return "#c98a16"            # z-score ngây thơ
+    dets = sorted(dets, key=lambda d: (not d.startswith("v2"), d))
+    for ax, kind in zip(axes, kinds):
+        sub = ev[ev["kich_ban"] == kind]
+        for det in dets:
+            dd = sub[sub["bo_phat_hien"] == det].sort_values("cuong_do")
+            ax.plot(dd["cuong_do"], dd[metric], "o-", color=color(det),
+                    lw=2.2 if det.startswith("v2") else 1.4, ms=4, label=det)
+        ax.set_title(kind, fontsize=9)
+        ax.set_xlabel("cường độ cấy (điểm)")
+        ax.set_ylim(-0.03, 1.03)
+    axes[0].set_ylabel("tỷ lệ tìm lại (top 5% danh sách)" if metric == "recall_top" else "recall")
+    axes[-1].legend(fontsize=7.5, loc="lower right")
+    fig.suptitle("Hình 10 — Đánh giá bán tổng hợp: cấy bất thường có đáp án vào dữ liệu thật",
+                 fontsize=11, fontweight="600", y=1.05)
+    return _save(fig, "fig10_evaluation", out_dir)
+
+
 # --------------------------------------------------------------------------
 ALL_FIGURES = (
     fig01_gpa_vs_tci, fig02_inflation_trend, fig03_cohort_fairness,
     fig04_anomaly_landscape, fig05_remediation_cases, fig06_tci_reliability,
-    fig07_band_transition,
+    fig07_band_transition, fig08_funnel_plot, fig09_component_gap, fig10_evaluation,
 )
 
 
@@ -384,7 +484,9 @@ def build_all(res: pipeline.PipelineResult, out_dir: Path | None = None) -> list
     paths = []
     for fn in ALL_FIGURES:
         try:
-            paths.append(fn(res, out_dir))
+            p = fn(res, out_dir)
+            if p is not None:
+                paths.append(p)
         except Exception:
             log.exception("Lỗi khi vẽ %s", fn.__name__)
     return paths
@@ -399,10 +501,13 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)-7s %(message)s")
 
     modes = list(cfg.TEMPORAL_MODES) if args.both else [args.mode]
+    from . import artifacts
+    results = artifacts.load()
+    if results is None or any(m not in results for m in modes):
+        _, results = pipeline.run_all(modes=tuple(modes))
     total = 0
     for mode in modes:
-        res = pipeline.run_pipeline(temporal_mode=mode)
-        total += len(build_all(res, args.out))
+        total += len(build_all(results[mode], args.out))
     log.info("Xong: %d tệp hình (PNG + SVG mỗi hình)", total)
     return 0
 

@@ -116,6 +116,57 @@ def _classify_band(tci: pd.Series | np.ndarray) -> np.ndarray:
     return out
 
 
+BAND_PROB_COLS = ("p_advanced", "p_proficient", "p_intermediate", "p_at_risk")
+
+
+def band_probabilities(tci: np.ndarray, se: np.ndarray) -> dict[str, np.ndarray]:
+    """P(TCI thật thuộc từng dải) theo xấp xỉ chuẩn, chặn trong [0; 4]."""
+    tci = np.asarray(tci, dtype="float64")
+    se = np.maximum(np.asarray(se, dtype="float64"), 1e-6)
+    lo_all = stats.norm.cdf((0.0 - tci) / se)
+    hi_all = stats.norm.cdf((4.0 - tci) / se)
+    mass = np.maximum(hi_all - lo_all, 1e-12)
+    out = {}
+    for name, lo, hi in cfg.TCI_BANDS:
+        a = stats.norm.cdf((max(lo, 0.0) - tci) / se)
+        b = stats.norm.cdf((min(hi, 4.0) - tci) / se)
+        out[name] = np.clip((b - a) / mass, 0.0, 1.0)
+    return out
+
+
+def rank_intervals(
+    tci: np.ndarray, se: np.ndarray, *, iters: int, seed: int, level: float = 0.95,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Khoảng tin cậy thứ hạng (1 = cao nhất) bằng mô phỏng chuẩn."""
+    rng = np.random.default_rng(seed + 7)
+    n = len(tci)
+    ranks = np.empty((iters, n), dtype=np.int32)
+    for b in range(iters):
+        draw = tci + rng.standard_normal(n) * se
+        order = np.argsort(-draw, kind="stable")
+        ranks[b, order] = np.arange(1, n + 1, dtype=np.int32)
+    a = (1.0 - level) / 2.0
+    return np.quantile(ranks, a, axis=0), np.quantile(ranks, 1.0 - a, axis=0)
+
+
+def confidence_tier(credits_total: np.ndarray, config: cfg.TCIConfig) -> np.ndarray:
+    c = np.asarray(credits_total, dtype="float64")
+    return np.select([c >= config.credits_high, c >= config.credits_medium],
+                     [CONF_HIGH, CONF_MEDIUM], default=CONF_LOW)
+
+
+def band_ambiguity(lo: np.ndarray, hi: np.ndarray, rated: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Số dải mà khoảng tin cậy chạm vào và nhãn mức rõ ràng tương ứng."""
+    thresholds = np.array(sorted({b for _n, b, _h in cfg.TCI_BANDS if b > 0}))
+    lo = np.asarray(lo, dtype="float64")
+    hi = np.asarray(hi, dtype="float64")
+    crossed = ((thresholds[None, :] > lo[:, None]) & (thresholds[None, :] < hi[:, None])).sum(axis=1)
+    n_bands = np.where(rated, crossed + 1, 0)
+    label = np.select([~np.asarray(rated, dtype=bool), n_bands <= 1, n_bands == 2],
+                      ["KHÔNG XẾP LOẠI", "CHẮC CHẮN", "GIÁP RANH"], default="KHÔNG XÁC ĐỊNH")
+    return n_bands, label
+
+
 # --------------------------------------------------------------------------
 # Bootstrap khoảng tin cậy
 # --------------------------------------------------------------------------
@@ -211,6 +262,8 @@ def compute_tci(
     )
     # GPA danh nghĩa dùng đúng quy chế: chỉ trọng số tín chỉ.
     d["w_nominal"] = d[G.credits].astype("float64")
+    d["_flagged"] = d["anomaly_score"].fillna(0.0) >= config.flagged_course_score
+    d["_fail"] = d["gp4_nominal"] == 0.0
 
     s_cat = pd.Categorical(d[G.student_id])
     codes = s_cat.codes.astype(np.intp)
@@ -241,10 +294,10 @@ def compute_tci(
         faculty=(G.faculty, "first"),
         last_term=(G.term_index, "max"),
         last_term_label=(G.term_label, "last"),
-        n_flagged_courses=("anomaly_score", lambda s: int((s >= 0.5).sum())),
+        n_flagged_courses=("_flagged", "sum"),
         mean_anomaly=("anomaly_score", "mean"),
         n_review=(G.review_flag, "sum"),
-        n_fail=("gp4_nominal", lambda s: int((s == 0.0).sum())),
+        n_fail=("_fail", "sum"),
     )
     out = out.merge(agg, left_on=G.student_id, right_index=True, how="left")
 
@@ -291,11 +344,7 @@ def compute_tci(
     out["tci_ci_hi"] = np.round(np.clip(out["tci"] + z * out["tci_se"], 0.0, 4.0), 4)
 
     # --- Tầng độ tin cậy ---------------------------------------------------
-    out["confidence"] = np.select(
-        [out["credits_total"] >= config.credits_high,
-         out["credits_total"] >= config.credits_medium],
-        [CONF_HIGH, CONF_MEDIUM], default=CONF_LOW,
-    )
+    out["confidence"] = confidence_tier(out["credits_total"].to_numpy(), config)
 
     # --- Phân loại ---------------------------------------------------------
     out["tci_band"] = _classify_band(out["tci"])
@@ -326,21 +375,21 @@ def compute_tci(
         & (out["band_ci_hi"] == out["tci_band"])
     )
 
-    thresholds = np.array(sorted({lo for _n, lo, _hi in cfg.TCI_BANDS if lo > 0}))
-    lo_v = out["tci_ci_lo"].to_numpy(dtype="float64")
-    hi_v = out["tci_ci_hi"].to_numpy(dtype="float64")
-    # Số dải mà khoảng tin cậy chạm vào = 1 + số ranh giới nằm trong khoảng.
-    crossed = (
-        (thresholds[None, :] > lo_v[:, None]) & (thresholds[None, :] < hi_v[:, None])
-    ).sum(axis=1)
-    out["band_ci_n_bands"] = np.where(out["is_rated"], crossed + 1, 0)
-    out["band_ambiguity"] = np.select(
-        [~out["is_rated"].to_numpy(),
-         out["band_ci_n_bands"].to_numpy() <= 1,
-         out["band_ci_n_bands"].to_numpy() == 2],
-        ["KHÔNG XẾP LOẠI", "CHẮC CHẮN", "GIÁP RANH"],
-        default="KHÔNG XÁC ĐỊNH",
-    )
+    out["band_ci_n_bands"], out["band_ambiguity"] = band_ambiguity(
+        out["tci_ci_lo"].to_numpy(), out["tci_ci_hi"].to_numpy(), out["is_rated"].to_numpy())
+
+    # --- Xác suất thuộc từng mức (thay cho nhãn cứng) -----------------------
+    # Với dải rộng 0,40 và sai số ~0,2-0,4, "SV này Advanced với xác suất 72%"
+    # hữu ích cho quyết định học bổng hơn một nhãn cứng trông như chắc chắn.
+    se = out["tci_se"].to_numpy(dtype="float64")
+    mu_t = out["tci"].to_numpy(dtype="float64")
+    probs = band_probabilities(mu_t, se)
+    for name, col in zip(cfg.TCI_BAND_ORDER, BAND_PROB_COLS):
+        out[col] = np.where(out["is_rated"], np.round(probs[name], 4), np.nan)
+    assigned = np.select(
+        [out["tci_band"] == b for b in cfg.TCI_BAND_ORDER],
+        [out[c] for c in BAND_PROB_COLS], default=np.nan)
+    out["band_probability"] = assigned
 
     out = out.sort_values("tci", ascending=False, na_position="last").reset_index(drop=True)
     # Chỉ xếp hạng trong nhóm **được xếp loại**. Nếu xếp hạng cả sinh viên có
@@ -355,6 +404,19 @@ def compute_tci(
         )
     out["rank_change"] = (out["rank_nominal"] - out["rank_tci"]).astype("float64")
     out["n_ranked"] = int(rated_mask.sum())
+
+    # --- Khoảng tin cậy của thứ hạng (Goldstein & Spiegelhalter 1996) --------
+    # Mô phỏng TCI* ~ N(TCI, se^2) dùng ĐÚNG sai số đã công bố (kể cả sàn sai
+    # số), xếp hạng lại trong từng vòng. "Hạng 1.027 -> 1.084" chỉ có nghĩa nếu
+    # khoảng tin cậy của thứ hạng hẹp hơn mức thay đổi đó.
+    if config.rank_intervals and rated_mask.any():
+        lo_r, hi_r = rank_intervals(
+            out.loc[rated_mask, "tci"].to_numpy(dtype="float64"),
+            out.loc[rated_mask, "tci_se"].to_numpy(dtype="float64"),
+            iters=config.bootstrap_iters, seed=config.bootstrap_random_state,
+            level=config.ci_level)
+        out.loc[rated_mask, "rank_ci_lo"] = lo_r
+        out.loc[rated_mask, "rank_ci_hi"] = hi_r
 
     rated = out[out["is_rated"]]
     log.info(
@@ -425,57 +487,49 @@ def build_diagnostic_report(
     adjusted_df: pd.DataFrame,
     tci_table: pd.DataFrame,
     *,
-    top_k: int = 5,
+    top_k: int | None = None,
+    config: cfg.TCIConfig | None = None,
 ) -> pd.DataFrame:
     """Báo cáo giải thích nguyên nhân điều chỉnh, cho từng sinh viên.
 
-    Với mỗi sinh viên, xác định các học phần **đóng góp nhiều nhất vào độ lệch
-    giữa TCI và GPA danh nghĩa** - tức trả lời đúng câu hỏi của người dùng cuối:
-    *"vì sao xếp loại của em thay đổi?"*
-
-    Đóng góp của học phần c được tính theo đúng cách nó tham gia vào trung bình
-    có trọng số, nên các đóng góp cộng lại xấp xỉ bằng ``tci_delta``.
+    Với mỗi SV, xác định các học phần **đóng góp nhiều nhất vào độ lệch giữa TCI
+    và GPA danh nghĩa** - trả lời đúng câu hỏi *"vì sao xếp loại của em thay
+    đổi?"*. Đóng góp tính theo đúng cách học phần tham gia trung bình có trọng
+    số, nên tổng đóng góp xấp xỉ ``tci_delta``. Vector hoá hoàn toàn.
     """
+    config = config or cfg.DEFAULT_CONFIG.tci
+    top_k = config.report_top_k if top_k is None else top_k
     d = adjusted_df[
         adjusted_df[G.is_scorable].fillna(False) & adjusted_df[G.adjusted].notna()
     ].copy()
     d["gp4_nominal"] = to_point_4(d[G.score_10])
     d["gp4_adjusted"] = to_point_4(d[G.adjusted])
-    d["w_recency"] = recency_weight(d[G.term_index])
+    d["w_recency"] = recency_weight(d[G.term_index], config=config)
     d["w_tci"] = d[G.credits].astype("float64") * d[G.alpha].astype("float64") * d["w_recency"]
 
     wsum = d.groupby(G.student_id, observed=True)["w_tci"].transform("sum")
     d["gp4_shift"] = d["gp4_adjusted"] - d["gp4_nominal"]
     d["tci_contribution"] = (d["w_tci"] / wsum.replace(0, np.nan)) * d["gp4_shift"]
-
     d["_absc"] = d["tci_contribution"].abs()
-    top = (
-        d.sort_values("_absc", ascending=False)
-        .groupby(G.student_id, observed=True)
-        .head(top_k)
-        .sort_values([G.student_id, "_absc"], ascending=[True, False])
+
+    top = d[d["_absc"] >= config.report_min_contribution].sort_values(
+        [G.student_id, "_absc"], ascending=[True, False], kind="mergesort")
+    top = top[top.groupby(G.student_id, observed=True).cumcount() < top_k]
+    label = top["anomaly_label"].astype("string").fillna("NORMAL")
+    txt = (
+        top[G.class_key].astype("string") + " (" + top[G.course_id].astype("string") + ", "
+        + top[G.term_label].astype("string") + "): "
+        + top[G.score_10].map("{:.1f}".format) + " → " + top[G.adjusted].map("{:.1f}".format)
+        + " [" + label + ", điểm bất thường " + top["anomaly_score"].map("{:.2f}".format)
+        + "] góp " + top["tci_contribution"].map("{:+.3f}".format) + " vào TCI"
     )
-
-    def _fmt(g: pd.DataFrame) -> str:
-        rows = []
-        for _, r in g.iterrows():
-            if abs(r["tci_contribution"]) < 0.005:
-                continue
-            rows.append(
-                f"{r[G.class_key]} ({r[G.course_id]}, {r[G.term_label]}): "
-                f"{r[G.score_10]:.1f} → {r[G.adjusted]:.1f} "
-                f"[{r['anomaly_label'] if pd.notna(r['anomaly_label']) else 'NORMAL'}, "
-                f"điểm bất thường {r['anomaly_score']:.2f}] "
-                f"góp {r['tci_contribution']:+.3f} vào TCI"
-            )
-        return " | ".join(rows)
-
-    drivers = top.groupby(G.student_id, observed=True).apply(_fmt, include_groups=False)
+    drivers = txt.groupby(top[G.student_id], observed=True).agg(" | ".join)
     drivers.name = "top_drivers"
 
     rep = tci_table.merge(drivers, left_on=G.student_id, right_index=True, how="left")
     rep["top_drivers"] = rep["top_drivers"].fillna("")
     rep["explanation"] = _explain(rep)
+    rep.attrs.update(tci_table.attrs)
 
     log.info("Giải pháp 3 - báo cáo chẩn đoán: %d sinh viên", len(rep))
     return rep
@@ -524,6 +578,15 @@ def _explain(rep: pd.DataFrame) -> pd.Series:
         + " tín chỉ) - cần thêm dữ liệu để kết luận chắc chắn.")
     add(rep["is_rated"] & (rep["tci_band"] == "At-Risk"),
         "Thuộc nhóm cần hỗ trợ học vụ - đề nghị đưa vào diện tư vấn sớm.")
+    if "band_probability" in rep.columns:
+        add(rep["is_rated"] & rep["band_probability"].notna(),
+            "Xác suất thực sự thuộc mức " + rep["tci_band"].astype(str) + ": "
+            + (rep["band_probability"] * 100).round(0).astype("Int64").astype(str) + "%.")
+    if "rank_ci_lo" in rep.columns:
+        add(rep["is_rated"] & rep["rank_ci_lo"].notna(),
+            "Thứ hạng TCI " + rep["rank_tci"].astype("Int64").astype(str) + " (khoảng tin cậy 95%: "
+            + rep["rank_ci_lo"].round(0).astype("Int64").astype(str) + "–"
+            + rep["rank_ci_hi"].round(0).astype("Int64").astype(str) + ").")
 
     joined = pd.Series("", index=rep.index)
     for p in parts:

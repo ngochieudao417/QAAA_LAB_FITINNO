@@ -58,7 +58,7 @@
   td.num{text-align:right;font-variant-numeric:tabular-nums}
   .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;
     font-weight:650;color:#fff;white-space:nowrap}
-  .ev{white-space:normal;min-width:300px;max-width:520px;color:var(--muted);font-size:11.5px}
+  .ev{white-space:normal;min-width:480px;max-width:640px;color:var(--muted);font-size:11.5px}
   .bar{height:9px;border-radius:5px;background:var(--line);overflow:hidden;min-width:54px}
   .bar>i{display:block;height:100%;background:var(--brand)}
   svg{display:block;width:100%;height:auto;overflow:visible}
@@ -175,11 +175,13 @@
       <p class="muted" id="anom-count"></p>
       <div class="scroll" id="tbl-anomaly"></div>
       <div class="note">
-        <b>Anomaly Score</b> hợp nhất 5 tín hiệu: lệch mức so với mặt bằng của chính môn
-        (<code>level</code>), nén/giãn độ phân tán (<code>dispersion</code>), cơ cấu điểm hai
-        đầu (<code>a_rate</code>), bất tương quan với năng lực nền tảng (<code>decoupling</code>),
-        biến dạng phân phối (<code>shape</code>). Mỗi lớp đều có cột <i>Bằng chứng</i> truy ngược
-        được về số liệu gốc. <code>q_BH</code> là p-value đã hiệu chỉnh đa kiểm định Benjamini–Hochberg.
+        <b>Anomaly Score</b> hợp nhất 6 tiêu chí, mỗi tiêu chí là một kiểm định so với phân phối
+        điểm lớp <i>sẽ có</i> nếu được chấm như mặt bằng bình thường của chính môn đó, cho đúng các SV
+        đó: lệch mức (<code>level</code>), độ phân tán (<code>dispersion</code>), tỷ lệ A / trượt
+        (<code>a_rate</code>), bất tương quan với năng lực (<code>decoupling</code>), hình dạng
+        (<code>shape</code>), và lệch giữa điểm quá trình với điểm thi (<code>component</code>).
+        <i>P(bất thường)</i> là xác suất hậu nghiệm (1 − local FDR); <i>Nguồn lệch</i> cho biết lạm phát
+        nằm ở điểm quá trình, điểm thi hay cả hai.
       </div>
     </div>
   </section>
@@ -201,8 +203,8 @@
     </div>
     <div class="card" style="margin-top:14px">
       <h2>Lượt điểm cần rà soát (REVIEW_REQUIRED)</h2>
-      <p class="muted">Điểm lệch khỏi dự báo năng lực quá khoảng tin cậy 95%. Dự báo dùng
-        năng lực <i>leave-one-out</i> nên không bị chính điểm đang kiểm tra làm nhiễu.</p>
+      <p class="muted">Điểm nằm ngoài khoảng dự báo 95% (conformal) theo năng lực SV thể hiện ở các môn khác
+        (<i>leave-one-out</i>). Mỗi lượt có <b>điểm đề xuất</b> để rà soát; ưu tiên CAO khi lớp đã bị gắn cờ và lệch cùng chiều.</p>
       <div class="scroll" id="tbl-review"></div>
     </div>
   </section>
@@ -475,16 +477,14 @@ async function loadAnomalies() {
     {label:'TB', num:true, get:r=>nf(r.mean_score)},
     {label:'σ', num:true, get:r=>nf(r.sd_score)},
     {label:'%A', num:true, get:r=>nf((r.a_rate??0)*100,1)},
-    {label:'%trượt', num:true, get:r=>nf((r.fail_rate??0)*100,1)},
-    {label:'r_c', num:true, get:r=>nf(r.resid_leniency)},
-    {label:'q_BH', num:true, get:r=>r.level_q_bh==null?'—':Number(r.level_q_bh).toExponential(1)},
-    {label:'corr θ', num:true, get:r=>nf(r.ability_corr)},
+    {label:'Lệch mức', num:true, get:r=>(r.resid_leniency>0?'+':'')+nf(r.resid_leniency)},
     {label:'Điểm', html:true, get:r=>
       `<div style="display:flex;align-items:center;gap:7px"><div class="bar" style="flex:1">
        <i style="width:${(r.anomaly_score*100).toFixed(0)}%"></i></div>
        <b style="font-variant-numeric:tabular-nums">${nf(r.anomaly_score,3)}</b></div>`},
+    {label:'P(bất thường)', num:true, get:r=>r.anomaly_probability==null?'—':nf(r.anomaly_probability*100,0)+'%'},
     {label:'Nhãn', html:true, get:r=>pill(r.anomaly_label, LABEL_COLOR[r.anomaly_label])},
-    {label:'IF', html:true, get:r=>r.iforest_outlier?pill('ngoại lai','var(--distribution)'):'<span class="muted">—</span>'},
+    {label:'Nguồn lệch', get:r=>r.component_driver||'—'},
     {label:'Bằng chứng', key:'evidence', cls:'ev'},
   ]);
 }
@@ -518,9 +518,10 @@ async function loadPlan() {
     {label:'Học kỳ', key:'term_label'},
     {label:'Điểm', num:true, get:r=>nf(r.score_10,1)},
     {label:'Dự báo', num:true, get:r=>nf(r.predicted_score)},
-    {label:'KTC 95%', num:true, get:r=>`${nf(r.prediction_ci_lo)} – ${nf(r.prediction_ci_hi)}`},
-    {label:'z', num:true, get:r=>nf(r.prediction_z)},
-    {label:'Sau hiệu chỉnh', num:true, get:r=>nf(r.adjusted_score)},
+    {label:'Khoảng dự báo 95%', num:true, get:r=>`${nf(r.prediction_ci_lo)} – ${nf(r.prediction_ci_hi)}`},
+    {label:'Điểm đề xuất', num:true, html:true, get:r=>`<b>${nf(r.review_suggested_score,1)}</b>`},
+    {label:'Ưu tiên', html:true, get:r=>r.review_priority==='CAO'?pill('CAO','var(--atrisk)'):'<span class="muted">thường</span>'},
+    {label:'Nhãn lớp', html:true, get:r=>pill(r.anomaly_label??'NORMAL', LABEL_COLOR[r.anomaly_label??'NORMAL'])},
     {label:'Lý do', key:'review_reason', cls:'ev'},
   ]);
 }
@@ -576,7 +577,9 @@ async function showStudent(id) {
           <div class="n">chênh ${s.tci_delta>0?'+':''}${nf(s.tci_delta,3)}</div></div>
         <div class="card kpi"><div class="l">Xếp loại</div>
           <div class="v" style="font-size:17px">${pill(s.nominal_band, BAND_COLOR[s.nominal_band])} → ${pill(s.tci_band, BAND_COLOR[s.tci_band])}</div>
-          <div class="n">${esc(s.band_ambiguity)} · tin cậy ${esc(s.confidence)}</div></div>
+          <div class="n">${esc(s.band_ambiguity)} · tin cậy ${esc(s.confidence)}${s.band_probability!=null?` · P(mức) ${nf(s.band_probability*100,0)}%`:''}</div></div>
+        <div class="card kpi"><div class="l">Thứ hạng TCI</div><div class="v">${s.rank_tci??'—'}</div>
+          <div class="n">${s.rank_ci_lo!=null?`KTC 95%: ${nf(s.rank_ci_lo,0)} – ${nf(s.rank_ci_hi,0)}`:'chưa xếp hạng'} · danh nghĩa ${s.rank_nominal??'—'}</div></div>
         <div class="card kpi"><div class="l">Độ phủ</div><div class="v">${s.n_courses}</div>
           <div class="n">học phần · ${nf(s.credits_total,0)} TC · n_eff ${nf(s.n_effective,1)}</div></div>
       </div>

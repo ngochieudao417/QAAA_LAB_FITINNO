@@ -1,12 +1,21 @@
 {
   "che_do_hieu_chinh": "within_cohort",
-  "thoi_gian_chay_giay": 8.93,
+  "phien_ban": "2.0.0",
+  "thoi_gian_chay_giay": 5.93,
+  "thoi_gian_tung_giai_doan": {
+    "nap_va_tien_xu_ly": 0.219,
+    "mo_hinh_nang_luc": 0.268,
+    "giai_phap_1": 4.605,
+    "giai_phap_2": 0.214,
+    "giai_phap_3": 0.625
+  },
   "du_lieu": {
     "tong_luot_diem": 38342,
     "luot_hoc_phan_lop": 36239,
     "luot_do_an_thuc_tap": 2103,
-    "luot_cham_duoc": 34693,
+    "luot_cham_duoc": 34471,
     "luot_diem_0_nghi_vang_thi": 831,
+    "luot_vang_thi_co_diem_hp": 222,
     "luot_thieu_diem": 1019,
     "so_sinh_vien": 5067,
     "so_lop_hoc_phan": 877,
@@ -21,201 +30,241 @@
       "2025-2026"
     ]
   },
+  "chat_luong_du_lieu": {
+    "dong_doi_chieu_thanh_phan": 23575,
+    "dong_lech_thanh_phan": 73,
+    "dong_lech_nghiem_trong": 31,
+    "vang_thi_co_diem_hp": 222,
+    "dong_trung": 0,
+    "lop_vi_pham_mot_nam_hoc_ky_mon": 0
+  },
   "mo_hinh_nang_luc_do_de": {
-    "mu": 7.7233,
-    "sigma_phan_du": 0.9813,
-    "r_binh_phuong": 0.562,
-    "so_vong_lap": 32,
+    "mu": 7.8141,
+    "sigma_phan_du": 0.9402,
+    "r_binh_phuong": 0.5664,
+    "so_vong_lap": 649,
     "hoi_tu": true,
-    "sd_nang_luc_theta": 0.5248,
-    "sd_do_de_delta": 0.5929,
-    "sd_do_de_bat_thuong_r": 0.3972,
+    "lambda_sinh_vien_em": 1.629,
+    "lambda_lop_em": 1.296,
+    "sigma_e": 0.809,
+    "sigma_theta": 0.6337,
+    "sigma_delta": 0.7105,
+    "ty_le_luot_ha_trong_so_huber_pct": 16.79,
+    "sd_nang_luc_theta": 0.5046,
+    "sd_do_de_delta": 0.6971,
+    "sd_do_de_bat_thuong_r": 0.4603,
+    "so_thanh_phan_lien_thong": 19,
+    "ty_le_lop_thuoc_thanh_phan_chinh_pct": 91.59,
+    "so_lop_so_sanh_theo_nhom_tuong_duong": 21,
     "hieu_ung_nam_hoc": {
-      "0": -0.3036,
-      "1": -0.0463,
-      "2": 0.1379,
-      "3": -0.1119,
-      "4": 0.0549,
-      "5": 0.0843,
-      "6": 0.205
+      "0": -0.4134,
+      "1": -0.0775,
+      "2": 0.1355,
+      "3": -0.1239,
+      "4": 0.0761,
+      "5": 0.1065,
+      "6": 0.2826
     },
     "hieu_ung_hoc_ky": {
-      "0": 0.0539,
-      "1": 0.0272,
-      "2": -0.0756
+      "0": 0.0601,
+      "1": 0.0454,
+      "2": -0.1211
     }
   },
   "giai_phap_1": {
     "so_lop_cham_diem": 773,
-    "so_lop_gan_co": 28,
-    "ty_le_gan_co_pct": 3.62,
-    "so_lop_critical": 7,
+    "so_lop_gan_co": 7,
+    "ty_le_gan_co_pct": 0.91,
+    "so_lop_critical": 1,
     "phan_bo_nhan": {
-      "NORMAL": 735,
-      "HIGH_INFLATION": 10,
-      "SUSPICIOUS_DISTRIBUTION": 10,
+      "NORMAL": 756,
       "INSUFFICIENT_DATA": 10,
-      "UNUSUALLY_STEEP": 8
+      "UNUSUALLY_STEEP": 3,
+      "HIGH_INFLATION": 3,
+      "SUSPICIOUS_DISTRIBUTION": 1
     },
-    "diem_bat_thuong_cao_nhat": 0.9372,
-    "tuong_quan_spearman_voi_isolation_forest": 0.6361
+    "diem_bat_thuong_cao_nhat": 0.8219,
+    "kich_hoat_mot_tieu_chi": {
+      "dispersion": 4,
+      "a_rate": 2,
+      "shape": 1
+    },
+    "tau_nguyen_nhan_chung_muc_diem": 0.428,
+    "tau_nguyen_nhan_chung_log_sigma": 0.2228,
+    "so_lop_lech_qua_trinh_thi_z3": 1,
+    "tuong_quan_spearman_voi_isolation_forest": 0.588,
+    "tuong_quan_spearman_voi_ecod": 0.5032,
+    "dong_thuan_ml": {
+      "flagged": 7,
+      "in_ml_top": 7
+    }
   },
   "giai_phap_2": {
-    "so_lop_hieu_chinh": 54,
-    "so_lop_ha_muc": 38,
-    "so_lop_nang_muc": 16,
-    "so_lop_gian_lai_sigma": 31,
+    "so_lop_hieu_chinh": 13,
+    "so_lop_ha_muc": 6,
+    "so_lop_nang_muc": 7,
+    "so_lop_gian_lai_sigma": 6,
     "so_lop_cham_tran_bien_do": 2,
-    "luot_diem_thay_doi": 1764,
-    "ty_le_luot_thay_doi_pct": 5.08,
-    "diem_tb_goc": 7.7306,
-    "diem_tb_hieu_chinh": 7.7256,
-    "bien_do_dich_lon_nhat": 2.36,
-    "so_luot_review_required": 1515,
+    "luot_diem_thay_doi": 396,
+    "ty_le_luot_thay_doi_pct": 1.15,
+    "diem_tb_goc": 7.7628,
+    "diem_tb_hieu_chinh": 7.7642,
+    "bien_do_dich_lon_nhat": 2.01,
+    "so_luot_review_required": 1447,
+    "review_cao_hon_du_bao": 723,
+    "review_thap_hon_du_bao": 724,
+    "review_uu_tien_cao": 6,
+    "phan_vi_conformal": [
+      -2.72,
+      2.016
+    ],
     "kiem_chung_tinh_chat": {
       "trong_khoang_0_10": true,
       "bao_toan_thu_hang_moi_lop": true,
       "so_cap_bi_dao_thu_tu": 0,
       "so_lop_kiem_thu_thu_hang": 774,
-      "spearman_nho_nhat_co_gia_tri_bang_nhau": 0.9999999999999998,
+      "spearman_nho_nhat_co_gia_tri_bang_nhau": 1.0,
       "lop_sach_khong_doi_diem": true,
-      "so_luot_lop_sach": 32819,
-      "bien_do_dich_lon_nhat": 2.3599999999999994
+      "so_luot_lop_sach": 34784,
+      "bien_do_dich_lon_nhat": 2.5
     }
   },
   "giai_phap_3": {
-    "so_sinh_vien": 4990,
-    "so_sinh_vien_xep_loai_duoc": 3741,
-    "so_sinh_vien_unrated": 1249,
-    "tci_trung_binh": 3.1726,
-    "gpa_danh_nghia_trung_binh": 3.1794,
-    "chenh_tci_gpa": -0.0067,
-    "so_sinh_vien_doi_nhan": 141,
-    "ty_le_doi_nhan_pct": 3.77,
+    "so_sinh_vien": 4985,
+    "so_sinh_vien_xep_loai_duoc": 3725,
+    "so_sinh_vien_unrated": 1260,
+    "tci_trung_binh": 3.1953,
+    "gpa_danh_nghia_trung_binh": 3.1957,
+    "chenh_tci_gpa": -0.0004,
+    "so_sinh_vien_doi_nhan": 79,
+    "ty_le_doi_nhan_pct": 2.12,
     "phan_bo_tang_tin_cay": {
-      "LOW": 2400,
-      "HIGH": 1385,
-      "MEDIUM": 1205
+      "LOW": 2401,
+      "HIGH": 1383,
+      "MEDIUM": 1201
     },
     "ty_le_nhan_vung_theo_tang": {
-      "HIGH": 5.34,
-      "LOW": 2.69,
-      "MEDIUM": 2.41
+      "HIGH": 5.35,
+      "LOW": 2.37,
+      "MEDIUM": 2.33
     },
+    "xac_suat_nhan_trung_vi": 0.551,
+    "do_rong_khoang_thu_hang_trung_vi": 2165.0,
+    "sigma_trong_sinh_vien_gp4": 0.7678,
     "phan_phoi_truoc_sau": [
       {
         "band": "Advanced",
-        "truoc_n": 1097,
-        "sau_n": 1077,
-        "truoc_pct": 29.32,
-        "sau_pct": 28.79,
-        "chenh_n": -20,
-        "chenh_pct": -0.53
+        "truoc_n": 1103,
+        "sau_n": 1097,
+        "truoc_pct": 29.61,
+        "sau_pct": 29.45,
+        "chenh_n": -6,
+        "chenh_pct": -0.16
       },
       {
         "band": "Proficient",
-        "truoc_n": 1102,
-        "sau_n": 1088,
-        "truoc_pct": 29.46,
-        "sau_pct": 29.08,
-        "chenh_n": -14,
-        "chenh_pct": -0.38
+        "truoc_n": 1106,
+        "sau_n": 1093,
+        "truoc_pct": 29.69,
+        "sau_pct": 29.34,
+        "chenh_n": -13,
+        "chenh_pct": -0.35
       },
       {
         "band": "Intermediate",
-        "truoc_n": 1044,
-        "sau_n": 1033,
-        "truoc_pct": 27.91,
-        "sau_pct": 27.61,
-        "chenh_n": -11,
-        "chenh_pct": -0.3
+        "truoc_n": 1054,
+        "sau_n": 1035,
+        "truoc_pct": 28.3,
+        "sau_pct": 27.79,
+        "chenh_n": -19,
+        "chenh_pct": -0.51
       },
       {
         "band": "At-Risk",
-        "truoc_n": 498,
-        "sau_n": 543,
-        "truoc_pct": 13.31,
-        "sau_pct": 14.51,
-        "chenh_n": 45,
-        "chenh_pct": 1.2
+        "truoc_n": 462,
+        "sau_n": 500,
+        "truoc_pct": 12.4,
+        "sau_pct": 13.42,
+        "chenh_n": 38,
+        "chenh_pct": 1.02
       }
     ],
     "ma_tran_chuyen_nhan": {
       "Advanced": {
-        "Advanced": 1070,
-        "Proficient": 27,
+        "Advanced": 1094,
+        "Proficient": 9,
         "Intermediate": 0,
         "At-Risk": 0
       },
       "Proficient": {
-        "Advanced": 7,
-        "Proficient": 1055,
-        "Intermediate": 40,
+        "Advanced": 3,
+        "Proficient": 1081,
+        "Intermediate": 22,
         "At-Risk": 0
       },
       "Intermediate": {
         "Advanced": 0,
-        "Proficient": 6,
-        "Intermediate": 985,
-        "At-Risk": 53
+        "Proficient": 3,
+        "Intermediate": 1011,
+        "At-Risk": 40
       },
       "At-Risk": {
         "Advanced": 0,
         "Proficient": 0,
-        "Intermediate": 8,
-        "At-Risk": 490
+        "Intermediate": 2,
+        "At-Risk": 460
       }
     }
   },
   "tac_dong_theo_nam_hoc": [
     {
       "academic_year": "2019-2020",
-      "diem_goc": 6.9795,
-      "diem_hieu_chinh": 6.9737,
-      "n": 3641,
-      "chenh": -0.0058
+      "diem_goc": 6.9945,
+      "diem_hieu_chinh": 6.9919,
+      "n": 3630,
+      "chenh": -0.0026
     },
     {
       "academic_year": "2020-2021",
-      "diem_goc": 7.4628,
-      "diem_hieu_chinh": 7.4593,
-      "n": 4645,
-      "chenh": -0.0035
+      "diem_goc": 7.5054,
+      "diem_hieu_chinh": 7.5067,
+      "n": 4607,
+      "chenh": 0.0013
     },
     {
       "academic_year": "2021-2022",
-      "diem_goc": 7.8551,
-      "diem_hieu_chinh": 7.8536,
-      "n": 4907,
-      "chenh": -0.0015
+      "diem_goc": 7.8918,
+      "diem_hieu_chinh": 7.8894,
+      "n": 4874,
+      "chenh": -0.0024
     },
     {
       "academic_year": "2022-2023",
-      "diem_goc": 7.5681,
-      "diem_hieu_chinh": 7.5744,
-      "n": 4869,
-      "chenh": 0.0064
+      "diem_goc": 7.5974,
+      "diem_hieu_chinh": 7.6058,
+      "n": 4841,
+      "chenh": 0.0084
     },
     {
       "academic_year": "2023-2024",
-      "diem_goc": 7.8758,
-      "diem_hieu_chinh": 7.8719,
-      "n": 4923,
-      "chenh": -0.0039
+      "diem_goc": 7.9166,
+      "diem_hieu_chinh": 7.9166,
+      "n": 4885,
+      "chenh": 0.0
     },
     {
       "academic_year": "2024-2025",
-      "diem_goc": 7.9315,
-      "diem_hieu_chinh": 7.9131,
-      "n": 5488,
-      "chenh": -0.0184
+      "diem_goc": 7.9602,
+      "diem_hieu_chinh": 7.9604,
+      "n": 5456,
+      "chenh": 0.0002
     },
     {
       "academic_year": "2025-2026",
-      "diem_goc": 8.1069,
-      "diem_hieu_chinh": 8.1006,
-      "n": 6220,
-      "chenh": -0.0063
+      "diem_goc": 8.1378,
+      "diem_hieu_chinh": 8.1418,
+      "n": 6178,
+      "chenh": 0.0039
     }
   ],
   "tac_dong_theo_khoa": [
@@ -223,144 +272,150 @@
       "cohort": "K56",
       "n": 3,
       "gpa_danh_nghia": 1.6891,
-      "tci": 1.7168,
-      "chenh": 0.0277
+      "tci": 1.7284,
+      "chenh": 0.0394
     },
     {
       "cohort": "K57",
       "n": 10,
       "gpa_danh_nghia": 1.9089,
-      "tci": 1.9272,
-      "chenh": 0.0183
+      "tci": 1.9329,
+      "chenh": 0.024
     },
     {
       "cohort": "K58",
       "n": 70,
       "gpa_danh_nghia": 2.6515,
-      "tci": 2.6527,
-      "chenh": 0.0012
+      "tci": 2.6504,
+      "chenh": -0.0011
     },
     {
       "cohort": "K59",
       "n": 94,
-      "gpa_danh_nghia": 2.555,
-      "tci": 2.545,
-      "chenh": -0.01
+      "gpa_danh_nghia": 2.5593,
+      "tci": 2.5545,
+      "chenh": -0.0048
     },
     {
       "cohort": "K60",
       "n": 330,
-      "gpa_danh_nghia": 3.0676,
-      "tci": 3.0537,
-      "chenh": -0.0139
+      "gpa_danh_nghia": 3.0734,
+      "tci": 3.0678,
+      "chenh": -0.0056
     },
     {
       "cohort": "K61",
-      "n": 480,
-      "gpa_danh_nghia": 2.9872,
-      "tci": 2.9931,
-      "chenh": 0.0059
+      "n": 479,
+      "gpa_danh_nghia": 3.0095,
+      "tci": 3.0117,
+      "chenh": 0.0022
     },
     {
       "cohort": "K62",
-      "n": 484,
-      "gpa_danh_nghia": 3.0513,
-      "tci": 3.0673,
-      "chenh": 0.016
+      "n": 480,
+      "gpa_danh_nghia": 3.0863,
+      "tci": 3.0896,
+      "chenh": 0.0033
     },
     {
       "cohort": "K63",
       "n": 458,
-      "gpa_danh_nghia": 3.1845,
-      "tci": 3.1836,
-      "chenh": -0.001
+      "gpa_danh_nghia": 3.1959,
+      "tci": 3.1963,
+      "chenh": 0.0004
     },
     {
       "cohort": "K64",
-      "n": 506,
-      "gpa_danh_nghia": 3.3492,
-      "tci": 3.3432,
-      "chenh": -0.006
+      "n": 498,
+      "gpa_danh_nghia": 3.3848,
+      "tci": 3.3847,
+      "chenh": -0.0001
     },
     {
       "cohort": "K65",
-      "n": 521,
-      "gpa_danh_nghia": 3.4663,
-      "tci": 3.4219,
-      "chenh": -0.0444
+      "n": 518,
+      "gpa_danh_nghia": 3.4804,
+      "tci": 3.4748,
+      "chenh": -0.0055
     },
     {
       "cohort": "K66",
       "n": 466,
-      "gpa_danh_nghia": 3.3796,
-      "tci": 3.3688,
-      "chenh": -0.0107
+      "gpa_danh_nghia": 3.3845,
+      "tci": 3.3829,
+      "chenh": -0.0017
     },
     {
       "cohort": "K67",
       "n": 314,
       "gpa_danh_nghia": 3.0998,
-      "tci": 3.1035,
-      "chenh": 0.0037
+      "tci": 3.1047,
+      "chenh": 0.0049
     }
   ],
   "cau_hinh": {
+    "quality": {
+      "component_tolerance": 0.15,
+      "component_severe": 1.0,
+      "exam_absent_as_absent": true
+    },
     "ability": {
-      "max_iter": 60,
+      "max_iter": 200,
       "tol": 1e-06,
       "lambda_student": 3.0,
       "lambda_class": 8.0,
-      "min_class_size": 5
+      "estimate_variance_components": true,
+      "vc_max_outer": 30,
+      "vc_tol": 0.001,
+      "lambda_min": 0.25,
+      "lambda_max": 60.0,
+      "robust": true,
+      "huber_k": 1.5,
+      "min_class_size": 5,
+      "lambda_year_classes": 8.0,
+      "lambda_semester_classes": 8.0,
+      "lambda_course_classes": 2.0,
+      "decomp_max_iter": 60,
+      "decomp_tol": 1e-08
     },
     "anomaly": {
       "min_class_size": 15,
+      "tiny_class_size": 8,
+      "min_anchor_students": 8,
       "a_rate_control": 0.6,
-      "sigma_floor": 0.8,
-      "sigma_critical": 0.5,
-      "ability_corr_floor": 0.3,
-      "ceiling_mass_control": 0.25,
-      "ceiling_score": 9.5,
       "fail_rate_control": 0.3,
+      "a_rate_deficit_signal": true,
+      "sigma_critical": 0.5,
+      "sigma_critical_evidence": 0.85,
+      "ceiling_mass_control": 0.25,
       "floor_mass_control": 0.25,
+      "ceiling_score": 9.5,
+      "floor_score": 5.0,
+      "discreteness_control": 0.3,
+      "mc_replicates": 200,
+      "mc_seed": 20260911,
+      "tau_prior_df": 4.0,
+      "criterion_course_variance": false,
+      "score_method": "weighted",
+      "funnel_winsor": 0.1,
+      "z_knee": 2.0,
+      "z_sat": 4.0,
       "weights": {
-        "level": 0.3,
-        "dispersion": 0.2,
-        "a_rate": 0.18,
-        "decoupling": 0.17,
-        "shape": 0.15
+        "level": 0.27,
+        "dispersion": 0.17,
+        "a_rate": 0.16,
+        "decoupling": 0.14,
+        "shape": 0.12,
+        "component": 0.14
       },
       "ramps": {
-        "level_z": [
-          1.0,
-          3.0
-        ],
-        "sigma_compression": [
-          0.25,
-          0.65
-        ],
-        "sigma_inflation": [
-          0.8,
-          2.0
-        ],
         "a_rate_absolute": [
           0.0,
           0.25
         ],
-        "a_rate_relative": [
-          0.1,
-          0.4
-        ],
         "fail_rate_absolute": [
           0.0,
           0.25
-        ],
-        "fail_rate_relative": [
-          0.1,
-          0.4
-        ],
-        "decoupling": [
-          0.0,
-          0.4
         ],
         "ceiling": [
           0.0,
@@ -379,18 +434,35 @@
           2.5
         ]
       },
-      "discreteness_control": 0.3,
+      "shape_mix": [
+        0.45,
+        0.3,
+        0.25
+      ],
+      "shape_tail_alone": 0.9,
       "resonance_bonus_per_signal": 0.05,
       "subscore_active_threshold": 0.5,
-      "level_alone_weight": 0.55,
-      "level_alone_min_subscore": 0.6,
+      "single_criterion_signals": [
+        "level",
+        "dispersion",
+        "a_rate",
+        "decoupling",
+        "component"
+      ],
+      "single_criterion_weight": 0.55,
+      "single_criterion_min_evidence": 0.6,
+      "single_criterion_max_q": 1.0,
       "low_power_discount": 0.5,
       "score_flag": 0.5,
       "score_critical": 0.7,
+      "level_label_max_p": 0.05,
+      "level_label_min_dev": 0.5,
+      "direction_rate_z": 2.0,
       "level_label_min_subscore": 0.45,
-      "level_label_max_q": 0.05,
+      "evidence_min_subscore": 0.45,
       "iforest_contamination": 0.1,
-      "iforest_random_state": 20260911
+      "iforest_random_state": 20260911,
+      "iforest_n_estimators": 300
     },
     "remediation": {
       "temporal_mode": "within_cohort",
@@ -398,11 +470,12 @@
       "gate_full": 0.8,
       "max_level_shift": 1.5,
       "max_total_shift": 2.5,
-      "target_sigma_quantile": 0.5,
       "max_sigma_gain": 2.5,
       "min_sigma_for_rescale": 0.8,
       "alpha_floor": 0.55,
       "review_ci": 1.96,
+      "review_level": 0.95,
+      "review_conformal": true,
       "review_min_other_courses": 3
     },
     "tci": {
@@ -414,7 +487,12 @@
       "bootstrap_random_state": 20260911,
       "ci_level": 0.95,
       "apply_se_floor": true,
-      "min_courses_for_rating": 2
+      "min_courses_for_rating": 2,
+      "flagged_course_score": 0.5,
+      "report_top_k": 5,
+      "report_min_contribution": 0.005,
+      "rank_intervals": true
     }
-  }
+  },
+  "dau_van_tay_cau_hinh": "44e3ade9c4a4cbdb"
 }

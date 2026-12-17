@@ -15,16 +15,21 @@ tính hai chiều tách **năng lực sinh viên** khỏi **độ dễ của l�
 
 from __future__ import annotations
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 __all__ = [
     "ability",
+    "artifacts",
     "config",
+    "evaluation",
     "io_layer",
     "pipeline",
     "preprocess",
+    "quality",
     "schema",
+    "scoring",
     "solution1_anomaly",
     "solution2_remediation",
     "solution3_tci",
+    "stats_utils",
 ]

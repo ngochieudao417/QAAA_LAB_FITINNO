@@ -363,11 +363,27 @@ class TestSolution2:
         assert adj["score_delta"].abs().max() <= cap + 1e-9
 
     def test_review_required_dung_chieu(self, adjusted) -> None:
+        """Lượt bị gắn cờ phải nằm NGOÀI khoảng dự báo (conformal), lượt khác thì trong."""
         adj, _, _, _ = adjusted
         fl = adj[adj[G.review_flag]]
         if fl.empty:
             pytest.skip("không có lượt nào bị gắn cờ trên dữ liệu tổng hợp")
-        assert (fl["prediction_z"].abs() > cfg.DEFAULT_CONFIG.remediation.review_ci).all()
+        outside = (fl[G.score_10] > fl["prediction_ci_hi"]) | (fl[G.score_10] < fl["prediction_ci_lo"])
+        assert outside.all()
+        ok = adj[~adj[G.review_flag] & adj[G.is_scorable]
+                 & (adj["m_other_courses"] >= cfg.DEFAULT_CONFIG.remediation.review_min_other_courses)]
+        assert ok[G.score_10].between(ok["prediction_ci_lo"], ok["prediction_ci_hi"]).all()
+
+    def test_review_de_xuat_diem_nam_trong_khoang(self, adjusted) -> None:
+        """Đề bài: REVIEW_REQUIRED phải kèm điểm hiệu chỉnh đề xuất - nằm trong khoảng dự báo."""
+        adj, _, _, _ = adjusted
+        fl = adj[adj[G.review_flag]]
+        if fl.empty:
+            pytest.skip("không có lượt nào bị gắn cờ trên dữ liệu tổng hợp")
+        sug = fl["review_suggested_score"]
+        assert sug.notna().all()
+        assert (sug >= fl["prediction_ci_lo"] - 0.051).all()
+        assert (sug <= fl["prediction_ci_hi"] + 0.051).all()
 
     def test_review_bo_qua_sv_qua_it_mon(self, adjusted) -> None:
         adj, _, _, _ = adjusted

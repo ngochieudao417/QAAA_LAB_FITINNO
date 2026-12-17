@@ -124,3 +124,18 @@ Tài liệu `Mo_ta_du_lieu_diem.docx` của Ban tổ chức quy định: *"Chỉ
 | | Họ tên | Chữ ký | Ngày |
 |---|---|---|---|
 | Đại diện đội | | | |
+
+---
+
+## 7. Bổ sung — đợt cải tiến phiên bản 2.0 (sau vòng Bán kết)
+
+> ⚠️ **Đội rà soát và chỉnh lại mục này** cho khớp thực tế trước khi nộp.
+
+| Hạng mục | Công cụ / mô hình | Nội dung AI hỗ trợ | Kiểm chứng của đội |
+|---|---|---|---|
+| Rà soát kiến trúc & phương pháp | Claude Code (`claude-opus-5-5`) | Chẩn đoán vấn đề bản 1.0 bằng số liệu (phương sai thống kê t, liên thông đồ thị, điểm thành phần, vắng thi) | *(điền)* |
+| Tổng hợp tài liệu | Claude Code + công cụ tìm kiếm bài báo (Consensus) và web | Danh mục bài báo/dự án ở `docs/NGHIEN_CUU_VA_CAI_TIEN.md` — **chỉ gửi truy vấn chủ đề, không gửi dữ liệu BTC** | Đối chiếu từng trích dẫn với nguồn gốc |
+| Mã nguồn v2 | Claude Code | `quality.py`, `stats_utils.py`, `artifacts.py`, `scoring.py`, `evaluation.py`, `cli.py`; viết lại `ability.py`, `solution1_anomaly.py`, `pipeline.py`, `web/api.py` | 99 kiểm thử tự động; benchmark cấy bất thường |
+| Chọn cấu hình | Claude Code | Benchmark bán tổng hợp bác bỏ hai lựa chọn ban đầu (xác suất hậu nghiệm làm điểm chính; cộng phương sai theo môn cho mọi tiêu chí) — ghi rõ ở mục 5 tài liệu nghiên cứu | *(điền)* |
+
+Dữ liệu điểm của BTC chỉ được xử lý **cục bộ**; không có dữ liệu nào được gửi tới dịch vụ bên ngoài.

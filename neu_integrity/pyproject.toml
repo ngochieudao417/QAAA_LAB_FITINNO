@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neu-aip"
+version = "2.0.0"
+description = "NEU Academic Integrity & True Competency Analytics Platform - FIT Innovation 2026"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "scipy>=1.13",
+    "scikit-learn>=1.5",
+    "pyarrow>=16",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pydantic>=2.7",
+    "matplotlib>=3.9",
+    "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+neu-aip = "neu_aip.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q --tb=short"
+markers = ["real_data: kiểm thử tích hợp trên bộ dữ liệu thật của BTC (tự bỏ qua nếu thiếu dữ liệu)"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::pandas.errors.PerformanceWarning"]

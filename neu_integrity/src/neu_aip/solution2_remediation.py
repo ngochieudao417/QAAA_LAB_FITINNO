@@ -57,9 +57,10 @@ import pandas as pd
 from scipy import stats
 
 from . import config as cfg
-from .ability import AbilityFit
+from .ability import AbilityFit, loo_theta
 from .preprocess import to_point_4
 from .schema import G
+from .stats_utils import group_corr
 
 log = logging.getLogger(__name__)
 
@@ -132,6 +133,7 @@ def build_class_adjustment_plan(
         G.class_key, "academic_year", "semester", "term_index", "course_id",
         "course_group", "n", "mean_score", "sd_score", "sigma_expected", "a_rate",
         "resid_leniency", "anomaly_score", "anomaly_label", "severity",
+        "component_driver", "identification",
     ]
     plan = anomaly_table[[c for c in keep if c in anomaly_table.columns]].copy()
 
@@ -220,6 +222,29 @@ def build_class_adjustment_plan(
 # --------------------------------------------------------------------------
 # Áp dụng cấp lượt điểm
 # --------------------------------------------------------------------------
+def adjust_scores(
+    x: np.ndarray,
+    level_shift: np.ndarray | float,
+    k: np.ndarray | float,
+    class_mean: np.ndarray | float,
+    *,
+    max_total_shift: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Phép hiệu chỉnh hai tầng - **nguồn duy nhất** cho cả batch lẫn Web API.
+
+    ``adjusted = centre + k (x - shift - centre)``, ``centre = TB_lớp - shift``;
+    rồi chặn tổng biên độ dịch của từng SV và chặn về [0; 10]. Đơn điệu tăng theo
+    ``x`` (k > 0, clip đơn điệu) nên bảo toàn thứ hạng trong lớp.
+
+    Trả về ``(chưa chặn, đã chặn)``.
+    """
+    x = np.asarray(x, dtype="float64")
+    centre = np.asarray(class_mean, dtype="float64") - level_shift
+    raw = centre + np.asarray(k, dtype="float64") * ((x - level_shift) - centre)
+    capped = x + np.clip(raw - x, -max_total_shift, max_total_shift)
+    return raw, np.clip(capped, 0.0, cfg.MAX_SCORE_10)
+
+
 def apply_adjustment(
     df: pd.DataFrame,
     plan: pd.DataFrame,
@@ -250,29 +275,22 @@ def apply_adjustment(
 
     x = out[G.score_10]
     class_mean = out["mean_score"].where(out["mean_score"].notna(), x)
-
-    # Tâm của phép giãn là điểm trung bình lớp *sau* khi đã dịch mức, nhờ vậy
-    # hai tầng không tranh nhau: dịch mức đổi vị trí, giãn đổi độ rộng.
-    centre = class_mean - out["level_shift"]
-    shifted = x - out["level_shift"]
-    adjusted = centre + out["sigma_gain_k"] * (shifted - centre)
-
-    # Chặn tổng biên độ dịch của từng sinh viên. Vì `adjusted` đơn điệu tăng
-    # theo `x` và `clip` cũng đơn điệu, phép chặn này không phá vỡ thứ hạng
-    # trong lớp (được kiểm chứng lại trong `verify_adjustment_properties`).
-    out["raw_total_shift"] = adjusted - x
-    total_shift = out["raw_total_shift"].clip(
-        -config.max_total_shift, config.max_total_shift
+    raw_adj, capped_adj = adjust_scores(
+        x.to_numpy(dtype="float64"), out["level_shift"].to_numpy(dtype="float64"),
+        out["sigma_gain_k"].to_numpy(dtype="float64"), class_mean.to_numpy(dtype="float64"),
+        max_total_shift=config.max_total_shift,
     )
-    out["total_shift_capped"] = (
-        out["raw_total_shift"].abs() - config.max_total_shift
-    ) > 1e-9
-    adjusted = x + total_shift
+    out["raw_total_shift"] = raw_adj - x
+    out["total_shift_capped"] = (out["raw_total_shift"].abs() - config.max_total_shift) > 1e-9
+    adjusted = pd.Series(capped_adj, index=out.index)
 
-    out[G.adjusted] = adjusted.clip(0.0, cfg.MAX_SCORE_10).round(2)
-    # SV vắng thi / bỏ học: điểm 0 không phản ánh độ dễ của lớp, giữ nguyên.
-    absent = out[G.is_absent_like].fillna(False)
-    out.loc[absent, G.adjusted] = out.loc[absent, G.score_10]
+    out[G.adjusted] = adjusted.round(2)
+    # Điểm 0 (vắng thi / bỏ học) không phản ánh độ dễ của lớp, giữ nguyên. Lượt
+    # "Thi = 0 nhưng HP > 0" vẫn đi qua CÙNG phép biến đổi đơn điệu với cả lớp
+    # (điểm quá trình của họ cũng chịu độ dễ của lớp) - nếu giữ nguyên riêng họ,
+    # thứ hạng trong lớp có thể bị đảo.
+    zero = out[G.score_10].fillna(-1.0) <= 0.0
+    out.loc[zero, G.adjusted] = out.loc[zero, G.score_10]
     # Dòng chưa có điểm thì không có điểm hiệu chỉnh.
     out.loc[out[G.score_10].isna(), G.adjusted] = np.nan
 
@@ -301,79 +319,94 @@ def flag_review_required(
     fit: AbilityFit,
     *,
     config: cfg.RemediationConfig | None = None,
+    anomaly_flag: float = 0.50,
 ) -> pd.DataFrame:
-    """Gắn cờ ``REVIEW_REQUIRED`` cho các lượt điểm lệch dự báo quá khoảng tin cậy 95%.
+    """Gắn cờ ``REVIEW_REQUIRED`` và **đề xuất điểm hiệu chỉnh** cho lượt điểm lệch dự báo.
 
     Đề bài: *"dùng hồi quy hoặc học máy để dự báo điểm kỳ vọng X̂ từ điểm các
     môn cơ sở ngành. Nếu |X − X̂| vượt khoảng tin cậy 95%, hệ thống gán nhãn
-    REVIEW_REQUIRED và đề xuất điểm hiệu chỉnh."*
+    REVIEW_REQUIRED và đề xuất điểm hiệu chỉnh (Adjusted_Score)."*
 
-    Dự báo ``X̂_{i,c} = mu + theta_i^{(-c)} + delta_c`` trong đó ``theta^{(-c)}``
-    là năng lực của SV ước lượng **không dùng lớp c** (leave-one-out). Đây là
-    điểm then chốt: nếu dùng ``theta_i`` thông thường, chính điểm đang kiểm tra
-    đã góp phần tạo ra dự báo của nó, nên lượt điểm lệch nhất lại có phần dư nhỏ
-    nhất - mô hình sẽ tự bao che cho ngoại lai.
-
-    Khoảng tin cậy tính theo sai số dự báo gồm cả độ bất định của ``theta``::
-
-        se_pred = sigma_resid * sqrt(1 + 1/m_i)
-
-    với ``m_i`` là số học phần khác của sinh viên. SV có ít môn thì khoảng tin
-    cậy rộng hơn, nên khó bị gắn cờ oan.
+    * Dự báo ``X̂ = mu + theta_i^(-c) + delta_c`` với năng lực **leave-one-out**
+      (``ability.loo_theta``) - nếu dùng theta thường, mô hình tự bao che ngoại lai.
+    * Sai số dự báo ``se = sqrt(sigma_e^2 + Var(theta^(-c)))``: SV ít môn có khoảng
+      rộng hơn nên khó bị gắn cờ oan.
+    * **Khoảng dự báo conformal** (Lei et al. 2018, *JASA* 113:1094; Barber et al.
+      2021, *Ann. Statist.* 49:486 - jackknife+): lấy phân vị 2,5% và 97,5% của
+      phần dư LOO chuẩn hoá thực nghiệm thay cho ±1,96. Phần dư điểm học phần lệch
+      trái rõ (đuôi trượt môn), nên khoảng đối xứng gắn cờ thừa phía "thấp hơn dự
+      báo" và thiếu phía "cao hơn dự báo" - đúng phía cần cho phát hiện lạm phát.
+    * ``review_suggested_score``: điểm tham chiếu = cận gần nhất của khoảng dự báo
+      (thay đổi nhỏ nhất để nhất quán với năng lực đã thể hiện). Chỉ là **đề xuất
+      để rà soát**, không đưa vào TCI - TCI dùng hiệu chỉnh cấp lớp, tránh hiệu
+      chỉnh kép và tránh can thiệp điểm cá nhân.
     """
     config = config or cfg.DEFAULT_CONFIG.remediation
     out = df.copy()
 
-    sc = out[G.is_scorable].fillna(False)
-    x = out[G.score_10].where(sc)
+    sc = out[G.is_scorable].fillna(False).astype(bool)
+    lt = loo_theta(out, fit)
     delta = out[G.class_key].map(fit.delta).astype("float64").fillna(0.0)
+    m_other = lt["m_other_courses"]
 
-    # theta leave-one-out: trung bình (X - mu - delta) trên các lớp *khác*,
-    # có co ngót cùng lambda_student như khi fit để hai bên cùng thang.
-    contrib = (x - fit.mu - delta).where(sc)
-    by_student = out[G.student_id]
-    tot = contrib.groupby(by_student, observed=True).transform("sum")
-    cnt = sc.groupby(by_student, observed=True).transform("sum")
-    lam = cfg.DEFAULT_CONFIG.ability.lambda_student
-    m_other = (cnt - sc.astype("int64")).clip(lower=0)
-    theta_loo = (tot - contrib.fillna(0.0)) / (m_other + lam)
-
-    out["theta_loo"] = theta_loo
+    out["theta_loo"] = lt["theta_loo"]
     out["m_other_courses"] = m_other
-    out["predicted_score"] = (fit.mu + theta_loo + delta).clip(0.0, cfg.MAX_SCORE_10)
+    out["predicted_score"] = (fit.mu + lt["theta_loo"] + delta).clip(0.0, cfg.MAX_SCORE_10)
     out["prediction_error"] = out[G.score_10] - out["predicted_score"]
-
-    se_pred = fit.sigma_resid * np.sqrt(1.0 + 1.0 / m_other.clip(lower=1))
+    s2e = fit.sigma2_e if np.isfinite(fit.sigma2_e) else fit.sigma_resid**2
+    se_pred = np.sqrt(s2e + lt["theta_loo_var"])
     out["prediction_se"] = se_pred
-    out["prediction_ci_lo"] = (out["predicted_score"] - config.review_ci * se_pred).clip(0, 10)
-    out["prediction_ci_hi"] = (out["predicted_score"] + config.review_ci * se_pred).clip(0, 10)
     out["prediction_z"] = out["prediction_error"] / se_pred.replace(0, np.nan)
 
-    # Chỉ gắn cờ khi có đủ môn khác để dự báo có nghĩa.
     enough = m_other >= config.review_min_other_courses
-    out[G.review_flag] = (
-        sc & enough & (out["prediction_z"].abs() > config.review_ci)
-    ).fillna(False)
+    eligible = sc & enough & out["prediction_z"].notna()
+    alpha = 1.0 - config.review_level
+    if config.review_conformal and int(eligible.sum()) >= 200:
+        u = out.loc[eligible, "prediction_z"].to_numpy(dtype="float64")
+        n = len(u)
+        # Phân vị conformal có hiệu chỉnh hữu hạn mẫu ceil((n+1)(1-a/2))/n.
+        q_lo = float(np.quantile(u, max(np.floor((n + 1) * (alpha / 2)) / n, 0.0)))
+        q_hi = float(np.quantile(u, min(np.ceil((n + 1) * (1 - alpha / 2)) / n, 1.0)))
+    else:
+        q_lo, q_hi = -config.review_ci, config.review_ci
+    out["prediction_ci_lo"] = (out["predicted_score"] + q_lo * se_pred).clip(0, 10)
+    out["prediction_ci_hi"] = (out["predicted_score"] + q_hi * se_pred).clip(0, 10)
+    out.attrs["review_quantiles"] = (q_lo, q_hi)
+
+    above = out[G.score_10] > out["prediction_ci_hi"]
+    below = out[G.score_10] < out["prediction_ci_lo"]
+    out[G.review_flag] = (eligible & (above | below)).fillna(False)
+    out["review_suggested_score"] = np.where(
+        out[G.review_flag],
+        out[G.score_10].clip(out["prediction_ci_lo"], out["prediction_ci_hi"]).round(1),
+        np.nan,
+    )
+    # Ưu tiên rà soát: lớp đã bị gắn cờ bất thường VÀ lượt điểm lệch cùng chiều.
+    a_score = out["anomaly_score"] if "anomaly_score" in out.columns else pd.Series(0.0, index=out.index)
+    lvl = out["level_shift"] if "level_shift" in out.columns else pd.Series(0.0, index=out.index)
+    same_dir = (above & (lvl > 0)) | (below & (lvl < 0))
+    out["review_priority"] = np.select(
+        [out[G.review_flag] & (a_score.fillna(0) >= anomaly_flag) & same_dir,
+         out[G.review_flag]],
+        ["CAO", "THƯỜNG"], default="")
     out["review_reason"] = np.select(
-        [~sc, ~enough,
-         out[G.review_flag] & (out["prediction_error"] > 0),
-         out[G.review_flag] & (out["prediction_error"] < 0)],
+        [~sc, ~enough, out[G.review_flag] & above, out[G.review_flag] & below],
         ["không có điểm hợp lệ",
          "chưa đủ học phần khác để dự báo (cần ≥ "
          + str(config.review_min_other_courses) + ")",
-         "điểm CAO hơn dự báo quá khoảng tin cậy 95%",
-         "điểm THẤP hơn dự báo quá khoảng tin cậy 95%"],
-        default="trong khoảng tin cậy 95%",
+         "điểm CAO hơn khoảng dự báo 95%",
+         "điểm THẤP hơn khoảng dự báo 95%"],
+        default="trong khoảng dự báo 95%",
     )
 
     n_flag = int(out[G.review_flag].sum())
-    n_elig = int((sc & enough).sum())
+    n_elig = int(eligible.sum())
     log.info(
-        "Giải pháp 2 - REVIEW_REQUIRED: %d/%d lượt đủ điều kiện bị gắn cờ (%.2f%%) | "
-        "cao hơn dự báo %d | thấp hơn dự báo %d",
+        "Giải pháp 2 - REVIEW_REQUIRED: %d/%d lượt đủ điều kiện (%.2f%%) | cao hơn dự báo %d | "
+        "thấp hơn dự báo %d | ưu tiên CAO %d | phân vị conformal [%.2f; %.2f]",
         n_flag, n_elig, 100.0 * n_flag / max(n_elig, 1),
-        int((out[G.review_flag] & (out["prediction_error"] > 0)).sum()),
-        int((out[G.review_flag] & (out["prediction_error"] < 0)).sum()),
+        int((out[G.review_flag] & above).sum()), int((out[G.review_flag] & below).sum()),
+        int((out["review_priority"] == "CAO").sum()), q_lo, q_hi,
     )
     return out
 
@@ -389,28 +422,23 @@ def verify_adjustment_properties(adjusted_df: pd.DataFrame) -> dict[str, object]
     in_range = bool(d[G.adjusted].between(0.0, cfg.MAX_SCORE_10).all())
 
     # Bảo toàn thứ hạng: trong mỗi lớp, sắp theo điểm gốc tăng dần thì điểm
-    # hiệu chỉnh phải không giảm.
-    #
-    # Lưu ý: KHÔNG kiểm bằng "Spearman == 1". Điểm hiệu chỉnh được làm tròn tới
-    # 2 chữ số thập phân nên hai điểm gốc khác nhau có thể cho cùng một điểm
-    # hiệu chỉnh; các giá trị bằng nhau đó làm Spearman tụt xuống 0,9999 dù
-    # không có bất kỳ cặp nào bị đảo thứ tự. Tính chất cần bảo đảm là *không
-    # đảo thứ tự*, và bằng nhau thì được phép.
-    def _inversions(g: pd.DataFrame) -> int:
-        if len(g) < 2:
-            return 0
-        s = g.sort_values(G.score_10, kind="mergesort")[G.adjusted].to_numpy()
-        return int((np.diff(s) < -1e-9).sum())
+    # hiệu chỉnh phải không giảm. KHÔNG kiểm bằng "Spearman == 1": điểm làm tròn
+    # 2 chữ số nên hai điểm gốc khác nhau có thể cho cùng điểm hiệu chỉnh - bằng
+    # nhau thì được phép, đảo thứ tự thì không. Vector hoá: sắp (lớp, điểm gốc,
+    # điểm hiệu chỉnh) rồi xét hiệu liên tiếp trong cùng lớp.
+    srt = d.sort_values([G.class_key, G.score_10, G.adjusted], kind="mergesort")
+    same_cls = srt[G.class_key].to_numpy()[1:] == srt[G.class_key].to_numpy()[:-1]
+    drop = np.diff(srt[G.adjusted].to_numpy(dtype="float64")) < -1e-9
+    bad = same_cls & drop
+    inv = pd.Series(bad.astype(int), index=srt[G.class_key].to_numpy()[1:]).groupby(level=0).sum()
+    n_classes = int(d[G.class_key].nunique())
+    monotone = bool(bad.sum() == 0)
 
-    inv = d.groupby(G.class_key, observed=True).apply(_inversions, include_groups=False)
-    monotone = bool((inv == 0).all())
-
-    def _spearman(g: pd.DataFrame) -> float:
-        if len(g) < 3 or g[G.score_10].nunique() < 2:
-            return 1.0
-        return float(stats.spearmanr(g[G.score_10], g[G.adjusted]).statistic)
-
-    rho = d.groupby(G.class_key, observed=True).apply(_spearman, include_groups=False).dropna()
+    cats = pd.Categorical(d[G.class_key])
+    rk_x = d.groupby(G.class_key, observed=True)[G.score_10].rank().to_numpy(dtype="float64")
+    rk_a = d.groupby(G.class_key, observed=True)[G.adjusted].rank().to_numpy(dtype="float64")
+    rho_arr, n_arr = group_corr(cats.codes.astype(np.intp), rk_x, rk_a, len(cats.categories))
+    rho = pd.Series(rho_arr)[n_arr >= 3].dropna()
 
     # Lớp sạch phải không đổi điểm. Ở chế độ cross_cohort, phép quy về mặt bằng
     # chung áp cho mọi lớp theo thiết kế, nên "sạch" phải tính thêm điều kiện
@@ -422,7 +450,7 @@ def verify_adjustment_properties(adjusted_df: pd.DataFrame) -> dict[str, object]
         "trong_khoang_0_10": in_range,
         "bao_toan_thu_hang_moi_lop": monotone,
         "so_cap_bi_dao_thu_tu": int(inv.sum()),
-        "so_lop_kiem_thu_thu_hang": int(len(inv)),
+        "so_lop_kiem_thu_thu_hang": n_classes,
         "spearman_nho_nhat_co_gia_tri_bang_nhau":
             float(rho.min()) if len(rho) else float("nan"),
         "lop_sach_khong_doi_diem": clean_untouched,
